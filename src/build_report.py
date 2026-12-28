@@ -75,15 +75,15 @@ for label, name in summary_rows:
 # ---------- The charts, page by page ----------
 
 pages = [
-    ["2a_goal_kicks.jpg", "2b_passes_per_possession.jpg"],
-    ["3a_line_breaking.jpg"],
-    ["4a_progressive_passes.jpg", "4b_progressive_carries.jpg"],
-    ["5a_entries.jpg", "5b_box_receptions.jpg"],
-    ["6a_block_height.jpg", "6b_block_regains.jpg"],
-    ["7a_ppda.jpg", "7b_pressures.jpg"],
-    ["8a_entries_conceded.jpg", "8b_box_receptions_conceded.jpg"],
-    ["9a_crosses.jpg", "9b_crosses_ranking.jpg"],
-    ["10a_set_piece_xg_created.jpg", "10b_landing_spots.jpg"],
+    ["2a_set_piece_xg_created.jpg", "2b_landing_spots.jpg"],
+    ["3a_goal_kicks.jpg", "3b_passes_per_possession.jpg"],
+    ["4a_line_breaking.jpg"],
+    ["5a_progressive_passes.jpg", "5b_progressive_carries.jpg"],
+    ["6a_entries.jpg", "6b_box_receptions.jpg"],
+    ["7a_block_height.jpg", "7b_block_regains.jpg"],
+    ["8a_ppda.jpg", "8b_pressures.jpg"],
+    ["9a_entries_conceded.jpg", "9b_box_receptions_conceded.jpg"],
+    ["10a_crosses.jpg", "10b_goals_conceded.jpg"],
 ]
 channels = ["Left wing", "Left half-space", "Centre", "Right half-space", "Right wing"]
 
@@ -94,9 +94,9 @@ for page in pages:
 
         # The two entries charts have a table below them: entries and xG of each channel.
         # The names in facts start with "for" (by England) or "against" (against England).
-        if chart == "5a_entries.jpg" or chart == "8a_entries_conceded.jpg":
+        if chart == "6a_entries.jpg" or chart == "9a_entries_conceded.jpg":
             direction = "for"
-            if chart == "8a_entries_conceded.jpg":
+            if chart == "9a_entries_conceded.jpg":
                 direction = "against"
 
             table = document.add_table(rows=3, cols=5)

@@ -1,7 +1,7 @@
 # Step 4: work out the numbers that use the 360 data: block height, line-breaking passes
-# and the space around the shooters against England.
+# and the back line before the goals England conceded.
 # 360 data = where the players in camera view stood at the moment of an event.
-# Saves data/tables/: blocks, block_regains, line_breaking and facts_360 (the single numbers, by name).
+# Saves data/tables/: blocks, block_regains, line_breaking, goals_conceded and facts_360 (the single numbers, by name).
 #
 # Low, mid and high block are not in the StatsBomb data. Definition used here:
 #     back line = average distance to the own goal of the 4 deepest outfield players in view
@@ -37,15 +37,16 @@ all_defenders = frames[(frames["teammate"] == False) & (frames["keeper"] == Fals
 defenders = all_defenders[all_defenders["id"].isin(passes["id"])]
 
 
-# ---------- Height of the back line (page 6) ----------
+# ---------- Height of the back line (page 7) ----------
 
 # The passing team attacks towards x = 120, so the defenders' own goal is at x = 120. The 4 with the highest x = back line.
-defenders = defenders.sort_values(["id", "x"], ascending=[True, False])
-back_four = defenders.groupby("id").head(4)
+all_defenders = all_defenders.sort_values(["id", "x"], ascending=[True, False])
+line_heights = 120 - all_defenders.groupby("id").head(4).groupby("id")["x"].mean()
+defenders_seen = all_defenders.groupby("id").size()
 
 block_passes = passes.copy()
-block_passes["line_height"] = block_passes["id"].map(120 - back_four.groupby("id")["x"].mean())
-block_passes["defenders_seen"] = block_passes["id"].map(defenders.groupby("id").size())
+block_passes["line_height"] = block_passes["id"].map(line_heights)
+block_passes["defenders_seen"] = block_passes["id"].map(defenders_seen)
 block_passes = block_passes[(block_passes["pass_number"] >= 4) & (block_passes["defenders_seen"] >= 8)]
 
 block_passes["block"] = "Mid"
@@ -56,7 +57,7 @@ block_passes.loc[block_passes["line_height"] > 45, "block"] = "High"
 block_passes["state"] = block_passes["state"].replace({"Ahead": "Behind", "Behind": "Ahead"})
 
 
-# ---------- Share of each block (page 6) ----------
+# ---------- Share of each block (page 7) ----------
 
 # The same passes counted twice: by scoreline and all together. opponent = the defending team.
 all_passes = block_passes.copy()
@@ -79,7 +80,7 @@ for state in ["All", "Ahead", "Level", "Behind"]:
     facts["line_height_" + name] = f"{in_state['line_height'].mean():.0f}"
 
 
-# ---------- Winning the ball back, by block (page 6) ----------
+# ---------- Winning the ball back, by block (page 7) ----------
 
 # One row per opponent possession: its last settled pass gives the block at the end.
 own_block_passes = block_passes[block_passes["team"] == block_passes["possession_team"]]
@@ -113,7 +114,7 @@ for block in ["Low", "Mid", "High"]:
     facts[name + "_rank"] = int(england_regains.loc[block, "rank"])
 
 
-# ---------- Line-breaking passes (page 3) ----------
+# ---------- Line-breaking passes (page 4) ----------
 
 # StatsBomb's own line-breaking numbers are not in the free data, so this is my version of its public description:
 #     open-play pass that ends at least 10% closer to the middle of the opponent's goal
@@ -168,27 +169,41 @@ facts["lines_player_completed"] = top_player["sum"]
 facts["lines_player_share"] = f"{top_player['sum'] / top_player['size'] * 100:.0f}"
 
 
-# ---------- Space around the shooters against England (page 9) ----------
+# ---------- Back line before the goals conceded (page 10) ----------
 
-# The last pass before each opponent shot, set pieces included. Penalties have no such pass.
-shots_against = events[(events["type"] == "Shot") & (events["opponent"] == "England")]
-shot_passes = events[events["pass_assisted_shot_id"].isin(shots_against["id"])]
+goals = events[events["is_goal"] & (events["opponent"] == "England")]
+opponent_passes = events[(events["type"] == "Pass") & (events["opponent"] == "England")].copy()
+opponent_passes["line_height"] = opponent_passes["id"].map(line_heights)
+opponent_passes["defenders_seen"] = opponent_passes["id"].map(defenders_seen)
 
-# Distance from the shooter to the nearest England outfield player in view, at the shot.
-distances = shots_against[["id", "x", "y"]].merge(all_defenders, on="id", suffixes=("", "_defender"))
-gap_x = distances["x"] - distances["x_defender"]
-gap_y = distances["y"] - distances["y_defender"]
-distances["distance"] = (gap_x ** 2 + gap_y ** 2) ** 0.5
-nearest = distances.groupby("id")["distance"].min()
-shot_space = shot_passes["pass_assisted_shot_id"].map(nearest)
-facts["shot_passes"] = len(shot_passes)
-facts["shot_passes_space"] = (shot_space >= 3).sum()
+goal_rows = []
+for number in range(len(goals)):
+    goal = goals.iloc[number]
+
+    # The opponent's passes 6 to 14 seconds before the goal, with 9 or 10 of England's outfield players in view.
+    before = opponent_passes[(opponent_passes["match_id"] == goal["match_id"]) & (opponent_passes["period"] == goal["period"])].copy()
+    before["seconds"] = goal["clock"] - before["clock"]
+    before = before[before["seconds"].between(6, 14) & (before["defenders_seen"] >= 9)]
+
+    # The pass closest to 10 seconds before the goal. Stays empty if there is none.
+    row = {"team": goal["team"], "minute": goal["minute"] + 1, "at_shot": line_heights[goal["id"]], "seen_at_shot": defenders_seen[goal["id"]]}
+    name = f"goal_{goal['team'].lower()}_{row['minute']}"          # such as goal_spain_86
+    if len(before) > 0:
+        closest = before.loc[(before["seconds"] - 10).abs().idxmin()]
+        row["seconds"] = closest["seconds"]
+        row["before"] = closest["line_height"]
+        facts[name + "_before"] = f"{row['before']:.0f}"
+    goal_rows.append(row)
+    facts[name + "_at_shot"] = f"{row['at_shot']:.0f}"
+    facts[name + "_seen_at_shot"] = row["seen_at_shot"]
+goals_conceded = pd.DataFrame(goal_rows)
 
 
 # ---------- Save ----------
 
 blocks.to_parquet("data/tables/blocks.parquet", index=False)
 block_regains.to_parquet("data/tables/block_regains.parquet", index=False)
+goals_conceded.to_parquet("data/tables/goals_conceded.parquet", index=False)
 line_breaking.to_parquet("data/tables/line_breaking.parquet", index=False)
 
 facts_table = pd.DataFrame(facts.items(), columns=["name", "value"]).astype(str)

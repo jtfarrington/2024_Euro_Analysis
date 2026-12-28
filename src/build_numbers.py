@@ -18,7 +18,7 @@ all_shots = events[events["type"] == "Shot"]
 shots = all_shots[all_shots["shot_type"] != "Penalty"]
 
 
-# ---------- Final third entries (pages 4, 5 and 8) ----------
+# ---------- Final third entries (pages 5, 6 and 9) ----------
 
 # Open-play passes and carries that start outside the final third and end inside it.
 moves = pd.concat([completed[completed["open_play"]], events[events["type"] == "Carry"]])
@@ -65,7 +65,7 @@ for direction, column in [("for", "team"), ("against", "opponent")]:
         facts[name + "_shots_rank"] = int(shots_share.rank(ascending=False, method="min")["England"])
 
 
-# ---------- Progressive passes and carries (page 4) ----------
+# ---------- Progressive passes and carries (page 5) ----------
 
 progressive = entries[(entries["team"] == "England") & entries["progressive"]]
 progressive_passes = progressive[progressive["type"] == "Pass"]
@@ -88,7 +88,7 @@ for move_type in ["Pass", "Carry"]:
     facts["progressive_next_" + move_type.lower()] = ", ".join(next_text)
 
 
-# ---------- Goal kicks and passes per possession (page 2) ----------
+# ---------- Goal kicks and passes per possession (page 3) ----------
 
 # Short = ends inside the own box. Long = ends 45 yards or more from the middle of the own goal (0, 40). Mid = the rest.
 goal_kicks = passes[passes["pass_type"] == "Goal Kick"].copy()
@@ -105,7 +105,7 @@ england_possessions = own_possessions[own_possessions["team"] == "England"]
 state_passes = england_passes.groupby("state").size() / england_possessions.groupby("state").size()
 
 
-# ---------- Set pieces and passes received in the box (pages 5, 8 and 10) ----------
+# ---------- Set pieces and passes received in the box (pages 2, 6 and 9) ----------
 
 # Set piece = within 15 seconds of a corner, or of a free kick or throw-in in the opposition half.
 is_restart = passes["pass_type"].isin(["Corner", "Free Kick", "Throw-in"]) & (passes["x"] >= 60)
@@ -147,7 +147,7 @@ facts["third_receipts_centre"] = third_receipts["y"].between(32, 48).sum()
 facts["third_receipts_right"] = (third_receipts["y"] > 48).sum()
 
 
-# ---------- Crosses (pages 1 and 9) ----------
+# ---------- Crosses (pages 1 and 10) ----------
 
 crosses = passes[passes["pass_cross"] & passes["open_play"]]
 cross_shots = crosses[crosses["pass_assisted_shot_id"].isin(shots["id"])]     # the last pass before a shot
@@ -158,19 +158,12 @@ cross_corners = crosses.merge(all_corners, on=["match_id", "team"], suffixes=(""
 events_later = cross_corners["index_corner"] - cross_corners["index"]
 cross_corners = cross_corners[events_later.between(1, 5)].drop_duplicates("id")
 
-# Against England, by side. y under 40 = the opponents' left = England's right.
 crosses_against = crosses[crosses["opponent"] == "England"]
 facts["crosses"] = len(crosses_against)
 facts["crosses_completed"] = crosses_against["is_completed"].sum()
-crosses_left = crosses_against[crosses_against["y"] < 40]
-crosses_right = crosses_against[crosses_against["y"] >= 40]
-for name, table in [("crosses_left", crosses_left), ("crosses_right", crosses_right)]:
-    facts[name] = len(table)
-    facts[name + "_completed"] = table["is_completed"].sum()
-    facts[name + "_share"] = f"{table['is_completed'].mean() * 100:.0f}"
 
 
-# ---------- PPDA and pressures (page 7) ----------
+# ---------- PPDA and pressures (page 8) ----------
 
 # PPDA = opponent passes per tackle, interception, foul or dribbled past. Low number = presses more.
 # The defending team's own 40% of the pitch is left out: x over 48 for them, x under 72 for the passing team.
@@ -190,7 +183,7 @@ facts["pressures_player"] = pressure_counts.index[0].split(" ")[-1]
 facts["pressures_player_count"] = pressure_counts.iloc[0]
 
 
-# ---------- England's corners and free kicks (page 10) ----------
+# ---------- England's corners and free kicks (page 2) ----------
 
 # All corners, and free kicks from the opposition half that end in the box.
 ends_in_box = (passes["end_x"] >= 102) & passes["end_y"].between(18, 62)
@@ -249,7 +242,6 @@ teams["box_receptions_against_per90"] = box_receptions.groupby("opponent").size(
 teams["cross_shots_per90"] = cross_shots.groupby("team").size() / matches_90
 teams["cross_corners_per90"] = cross_corners.groupby("team").size() / matches_90
 teams["crosses_against_per90"] = crosses.groupby("opponent").size() / matches_90
-teams["crosses_against_completed_per90"] = crosses.groupby("opponent")["is_completed"].sum() / matches_90
 
 for restart, name in [("Corner", "corner"), ("Free Kick", "free_kick")]:
     of_type = set_piece_shots[set_piece_shots["restart_type"] == restart]

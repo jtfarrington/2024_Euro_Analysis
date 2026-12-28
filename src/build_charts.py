@@ -43,6 +43,9 @@ plt.rcParams["savefig.dpi"] = 220                        # sharpness of the save
 # half=True shows only the attacking half. pad_... moves an edge of the picture: minus = cut off, plus = extra room.
 pitch_look = {"pitch_type": "statsbomb", "pitch_color": green, "line_color": "white", "linewidth": 1.2, "stripe": True, "stripe_color": "#124d24"}
 
+# Colours from few to many: green, gold, light yellow. The number = where on the scale the colour sits, from 0 to 1.
+heat_colours = LinearSegmentedColormap.from_list("timbers", [(0, green), (0.3, "#4f6417"), (0.6, gold), (0.82, "#f7cf45"), (1, "#fff6c4")])
+
 # Plain box behind the values of a ranking, so that the average line does not cross them.
 value_box = {"facecolor": background, "edgecolor": "none", "pad": 0.8}
 
@@ -63,6 +66,7 @@ crosses = pd.read_parquet("data/tables/crosses.parquet")
 blocks = pd.read_parquet("data/tables/blocks.parquet")
 block_regains = pd.read_parquet("data/tables/block_regains.parquet")
 line_breaking = pd.read_parquet("data/tables/line_breaking.parquet")
+goals_conceded = pd.read_parquet("data/tables/goals_conceded.parquet")
 
 # One table for all rankings, with the colour and letter weight of each team. England stands out.
 teams = teams.merge(line_breaking, on=["team", "minutes"])
@@ -72,7 +76,64 @@ teams.loc[teams["team"] == "England", "colour"] = gold
 teams.loc[teams["team"] == "England", "weight"] = "bold"
 
 
-# ---------- Page 2: build-up ----------
+# ---------- Page 2: corners and free kicks ----------
+
+# First picture: xG created, rankings of the 24 teams, most at the top.
+# Corners on the left, free kicks on the right. Throw-ins are not in this chart.
+chart_columns = ["corner_xg_per90", "free_kick_xg_per90"]
+restart_names = ["Corner", "Free kick"]
+
+fig, axs = plt.subplots(nrows=1, ncols=2, figsize=(7.5, 4.6))
+for panel in range(2):
+    ax = axs[panel]
+    column = chart_columns[panel]
+    ranking = teams.sort_values(column, ascending=False).reset_index(drop=True)
+    average = ranking[column].mean()
+    largest = ranking[column].max()
+
+    ax.axvline(average, color=line_grey, linestyle="--", linewidth=1, zorder=1)
+    for row in range(24):
+        team = ranking.loc[row]
+        ax.barh(row, team[column], color=team["colour"], height=0.75, zorder=2)
+        ax.text(team[column] + largest * 0.02, row, f"{team[column]:.2f}", va="center", fontsize=7.5, weight=team["weight"], zorder=4, bbox=value_box)
+        ax.text(-largest * 0.02, row, team["team"], ha="right", va="center", fontsize=8, weight=team["weight"])
+    rank = ranking[ranking["team"] == "England"].index[0] + 1          # rows start at 0, ranks at 1
+    ax.text(average, -1.0, f"average {average:.2f}", ha="center", fontsize=8)
+    ax.set_ylim(23.6, -0.8)
+    ax.set_xlim(0, largest * 1.15)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_title(f"{restart_names[panel]} xG created  (rank {rank} of 24)", fontsize=10, pad=16)
+
+fig.suptitle("xG created from corners and free kicks, per 90", fontsize=13, weight="bold", y=0.98)
+fig.subplots_adjust(left=0.14, right=0.98, top=0.86, bottom=0.03, wspace=0.42)
+fig.savefig(chart_folder + "2a_set_piece_xg_created.jpg", pil_kwargs=picture_quality)
+
+# Second picture: where England's corners and free kicks land. Every ball mirrored to come from the left.
+# X = led to a shot, dot = did not.
+landing_pitch = VerticalPitch(**pitch_look, half=True, pad_top=2, pad_bottom=-30, pad_left=-3, pad_right=-3)
+landing_types = ["Corner", "Free Kick"]
+landing_titles = ["Corners", "Free kicks into the box"]
+
+fig, axs = plt.subplots(nrows=1, ncols=2, figsize=(7.5, 2.75))
+for panel in range(2):
+    ax = axs[panel]
+    table = set_plays[set_plays["pass_type"] == landing_types[panel]]
+    led = table[table["led_to_shot"]]
+    other = table[table["led_to_shot"] == False]
+    landing_pitch.draw(ax=ax)
+    landing_pitch.scatter(other["end_x"], other["mirrored_y"], s=38, color="white", alpha=0.6, edgecolors=green, linewidth=0.5, ax=ax, zorder=3, label="No shot")
+    landing_pitch.scatter(led["end_x"], led["mirrored_y"], s=75, color=gold, marker="x", linewidth=2.8, ax=ax, zorder=4, label="Led to a shot")
+    ax.set_title(f"{landing_titles[panel]}  ({len(led)} of {len(table)} led to a shot)", fontsize=10)
+
+handles, labels = axs[0].get_legend_handles_labels()
+fig.legend(handles, labels, loc="lower center", ncols=2, frameon=False, fontsize=10)
+fig.suptitle("Corners and free kicks landing locations", fontsize=13, weight="bold", y=0.97)
+fig.subplots_adjust(left=0.01, right=0.99, top=0.8, bottom=0.12, wspace=0.03)
+fig.savefig(chart_folder + "2b_landing_spots.jpg", pil_kwargs=picture_quality)
+
+
+# ---------- Page 3: build-up ----------
 
 # Goal kicks in three zones (defined in build_numbers.py). Pitch on the left, recipients on the right.
 zones = ["Short", "Mid", "Long"]
@@ -116,7 +177,7 @@ for number in range(3):
 fig.suptitle(f"Build-up from goal kicks  ({len(goal_kicks)}, attacking →)", fontsize=12, weight="bold", y=0.97)
 fig.text(0.985, 0.03, "Named recipients only", ha="right", fontsize=8)
 fig.tight_layout()
-fig.savefig(chart_folder + "2a_goal_kicks.jpg", pil_kwargs=picture_quality)
+fig.savefig(chart_folder + "3a_goal_kicks.jpg", pil_kwargs=picture_quality)
 
 # Passes per possession: ranking of the 24 teams, highest on top. Dashed line = median.
 ranking = teams.sort_values("passes_per_possession", ascending=False).reset_index(drop=True)
@@ -141,10 +202,10 @@ ax.set_ylim(23.6, -0.8)
 ax.set_xticks([])
 ax.set_title("Passes per possession", pad=16, fontsize=11)
 fig.tight_layout()
-fig.savefig(chart_folder + "2b_passes_per_possession.jpg", pil_kwargs=picture_quality)
+fig.savefig(chart_folder + "3b_passes_per_possession.jpg", pil_kwargs=picture_quality)
 
 
-# ---------- Page 3: line-breaking passes ----------
+# ---------- Page 4: line-breaking passes ----------
 
 # Definition in build_360.py. Dark part of the bar = completed, light part = not completed. Most attempts at the top.
 ranking = teams.sort_values("attempted_per90", ascending=False).reset_index(drop=True)
@@ -177,10 +238,10 @@ ax.set_xticks([])
 ax.set_yticks([])
 ax.set_title("Line-breaking passes per 90  (open play, 360 data)", pad=20)
 fig.subplots_adjust(left=0.16, right=0.98, top=0.92, bottom=0.05)
-fig.savefig(chart_folder + "3a_line_breaking.jpg", pil_kwargs=picture_quality)
+fig.savefig(chart_folder + "4a_line_breaking.jpg", pil_kwargs=picture_quality)
 
 
-# ---------- Page 4: progressive passes and carries ----------
+# ---------- Page 5: progressive passes and carries ----------
 
 # Into the final third and at least 10 yards closer to goal, by England.
 # One map each. The player with the most is in gold. With a tie, the second one is in light blue.
@@ -188,7 +249,7 @@ pitch = Pitch(**pitch_look)
 progressive = entries[(entries["team"] == "England") & entries["progressive"]]
 progressive_types = ["Pass", "Carry"]
 progressive_titles = ["Progressive passes into the final third", "Progressive carries into the final third"]
-progressive_files = ["4a_progressive_passes.jpg", "4b_progressive_carries.jpg"]
+progressive_files = ["5a_progressive_passes.jpg", "5b_progressive_carries.jpg"]
 top_colours = [gold, light_blue]
 
 for number in range(2):
@@ -211,9 +272,9 @@ for number in range(2):
     fig.savefig(chart_folder + progressive_files[number], pil_kwargs=picture_quality)
 
 
-# ---------- Pages 5 and 8: final third entries and passes received in the box ----------
+# ---------- Pages 6 and 9: final third entries and passes received in the box ----------
 
-# The same two charts twice: by England (page 5) and against England (page 8).
+# The same two charts twice: by England (page 6) and against England (page 9).
 
 # First chart: entries into the final third.
 channel_pitch = VerticalPitch(**pitch_look, half=True, pad_bottom=-14, pad_top=3)
@@ -221,7 +282,7 @@ channel_names = ["Left wing", "Left half-space", "Centre", "Right half-space", "
 channel_colours = [light_red, gold, "white", light_blue, light_purple]
 entry_tables = [entries[entries["team"] == "England"], entries[entries["opponent"] == "England"]]
 entry_titles = ["Final third entries by England", "Final third entries conceded"]
-entry_files = ["5a_entries.jpg", "8a_entries_conceded.jpg"]
+entry_files = ["6a_entries.jpg", "9a_entries_conceded.jpg"]
 
 for number in range(2):
     table = entry_tables[number]
@@ -248,7 +309,7 @@ width_limits = [18, 18 + 44 / 3, 18 + 88 / 3, 62.1]
 box_pitch = VerticalPitch(**pitch_look, half=True, pad_top=2, pad_bottom=-36, pad_left=-8, pad_right=-8)
 reception_tables = [box_receptions[box_receptions["team"] == "England"], box_receptions[box_receptions["team"] != "England"]]
 reception_titles = ["England receptions in the opponent's box", "Opponent receptions in England's box"]
-reception_files = ["5b_box_receptions.jpg", "8b_box_receptions_conceded.jpg"]
+reception_files = ["6b_box_receptions.jpg", "9b_box_receptions_conceded.jpg"]
 
 for number in range(2):
     receptions = reception_tables[number]
@@ -282,12 +343,15 @@ for number in range(2):
     fig.savefig(chart_folder + reception_files[number], pil_kwargs=picture_quality)
 
 
-# ---------- Page 6: block height ----------
+# ---------- Page 7: block height ----------
 
 # Tables made in build_360.py. low = back line under 36 yards from the own goal, mid = 36 to 45, high = more than 45.
 # One pitch for all settled defending and one per scoreline, seen from England's goal at the bottom.
+# The band of each block has the colour of its share: brighter = more often.
 block_names = ["Low", "Mid", "High"]
-text_heights = [28.5, 40.5, 52.5]
+block_starts = [0, 36, 45]
+block_ends = [36, 45, 120]
+text_heights = [18, 40.5, 52.5]
 text_sizes = [15, 11, 15]          # the mid band is only 9 yards deep
 splits = ["All", "Ahead", "Level", "Behind"]
 england_blocks = blocks[blocks["team"] == "England"].set_index("split")
@@ -308,6 +372,8 @@ for row in range(2):
             ax.set_title(splits[panel], fontsize=11)
         for number in range(3):
             share = row_tables[row].loc[splits[panel], block_names[number] + "_share"]
+            # The colour scale runs from 0 to 100%.
+            ax.fill_between([0, 80], block_starts[number], block_ends[number], color=heat_colours(share / 100), zorder=1)
             ax.text(40, text_heights[number], f"{block_names[number]}  {share:.0f}%", ha="center", va="center", color="white", weight="bold", fontsize=text_sizes[number], zorder=6, path_effects=outline)
 
         # Dashed lines at the limits between the blocks.
@@ -319,7 +385,7 @@ for row in range(2):
 
 fig.suptitle("Block height by scoreline  (share of settled defending, 360 data)", fontsize=12, weight="bold", y=0.975)
 fig.subplots_adjust(left=0.05, right=0.99, top=0.86, bottom=0.02, wspace=0.04, hspace=0.05)
-fig.savefig(chart_folder + "6a_block_height.jpg", pil_kwargs=picture_quality)
+fig.savefig(chart_folder + "7a_block_height.jpg", pil_kwargs=picture_quality)
 
 # Share of the opponent's possessions that England end by winning the ball in open play, by block.
 fig, ax = plt.subplots(figsize=(7.5, 3.1))
@@ -344,10 +410,10 @@ ax.spines["bottom"].set_visible(False)
 ax.legend(loc="upper center", ncols=2, bbox_to_anchor=(0.45, 0.01), frameon=False, fontsize=10)
 ax.set_title("Opponent possessions won back in open play, by block")
 fig.tight_layout()
-fig.savefig(chart_folder + "6b_block_regains.jpg", pil_kwargs=picture_quality)
+fig.savefig(chart_folder + "7b_block_regains.jpg", pil_kwargs=picture_quality)
 
 
-# ---------- Page 7: pressing ----------
+# ---------- Page 8: pressing ----------
 
 # PPDA: ranking of the 24 teams, lowest on top, because a low number = presses more. Dashed line = median.
 ranking = teams.sort_values("ppda").reset_index(drop=True)
@@ -365,11 +431,9 @@ ax.set_ylim(23.6, -0.8)
 ax.set_xticks([])
 ax.set_title("PPDA: opponent passes allowed per defensive action  (low = presses more)", pad=16, fontsize=11)
 fig.tight_layout()
-fig.savefig(chart_folder + "7a_ppda.jpg", pil_kwargs=picture_quality)
+fig.savefig(chart_folder + "8a_ppda.jpg", pil_kwargs=picture_quality)
 
 # England's pressures as a heatmap.
-# Colours from few to many: green, gold, light yellow. The number = where on the scale the colour sits, from 0 to 1.
-heat_colours = LinearSegmentedColormap.from_list("timbers", [(0, green), (0.3, "#4f6417"), (0.6, gold), (0.82, "#f7cf45"), (1, "#fff6c4")])
 # line_zorder=2 draws the lines on top of the colours.
 heat_pitch = Pitch(**pitch_look, line_zorder=2)
 
@@ -382,10 +446,10 @@ ax.axvline(60, color="white", linestyle="--", linewidth=1.2)
 
 ax.set_title("Pressures heatmap  (brighter = more pressures, attacking →)")
 fig.tight_layout()
-fig.savefig(chart_folder + "7b_pressures.jpg", pil_kwargs=picture_quality)
+fig.savefig(chart_folder + "8b_pressures.jpg", pil_kwargs=picture_quality)
 
 
-# ---------- Page 9: crosses conceded ----------
+# ---------- Page 10: crosses and goals conceded ----------
 
 cross_pitch = VerticalPitch(**pitch_look, half=True, pad_top=3, pad_bottom=-19)
 
@@ -404,94 +468,42 @@ cross_pitch.scatter(other_crosses["end_x"], other_crosses["end_y"], s=42, faceco
 ax.legend(loc="upper center", ncols=4, bbox_to_anchor=(0.5, 0.01), frameon=False, fontsize=9, columnspacing=1.2, handletextpad=0.2)
 ax.set_title(f"Crosses against England: start and end  ({len(crosses)} in open play)")
 fig.tight_layout()
-fig.savefig(chart_folder + "9a_crosses.jpg", pil_kwargs=picture_quality)
+fig.savefig(chart_folder + "10a_crosses.jpg", pil_kwargs=picture_quality)
 
-# Open-play crosses conceded per 90, all 24 teams. Most crosses at the top.
-# Dark part of the bar = completed, light part = not completed, as on page 3.
-ranking = teams.sort_values("crosses_against_per90", ascending=False).reset_index(drop=True)
-average_crosses = ranking["crosses_against_per90"].mean()
+# Back line before each goal conceded, from build_360.py. One strip of the pitch per goal, England's goal at the bottom.
+# White = shortly before the goal, gold = at the shot. Dashed lines = limits between low, mid and high block.
+goal_pitch = VerticalPitch(**pitch_look, line_zorder=1, line_alpha=0.3, pad_top=-56, pad_bottom=0, pad_left=0, pad_right=0)
+fig, ax = plt.subplots(figsize=(7.5, 5.3))
+goal_pitch.draw(ax=ax)
+for limit in [36, 45]:
+    ax.plot([0, 80], [limit, limit], color="white", linestyle="--", linewidth=1, alpha=0.7, zorder=2)
+for number in range(3):
+    ax.text(0.8, [33, 40.5, 57][number], block_names[number], color="white", fontsize=9, weight="bold", va="center", alpha=0.85, zorder=6, path_effects=outline)
 
-fig, ax = plt.subplots(figsize=(7.5, 4.9))
-ax.axvline(average_crosses, color=line_grey, linestyle="--", linewidth=1, zorder=1)
-for row in range(24):
-    team = ranking.loc[row]
-    total = team["crosses_against_per90"]
-    completed = team["crosses_against_completed_per90"]
-    ax.barh(row, completed, color=team["colour"], height=0.75, zorder=2)
-    ax.barh(row, total - completed, left=completed, color=team["colour"], alpha=0.4, height=0.75, zorder=2)
-    ax.text(completed - 0.1, row, f"{completed:.1f}", ha="right", va="center", color="white", fontsize=7, weight="bold", zorder=5)
-    ax.text(total + 0.15, row, f"{total:.1f}   ({completed / total * 100:.0f}%)", va="center", fontsize=7.5, weight=team["weight"], zorder=5, bbox=value_box)
-    ax.text(-0.15, row, team["team"], ha="right", va="center", fontsize=8, weight=team["weight"])
-ax.text(average_crosses, -1.0, f"average {average_crosses:.1f}", ha="center", fontsize=8)
+for number in range(len(goals_conceded)):
+    goal = goals_conceded.loc[number]
+    middle = 80 / 6 * (number + 0.5)          # middle of the strip
+    before = goal["before"]
+    at_shot = goal["at_shot"]
+    ax.plot([middle - 5, middle + 5], [at_shot, at_shot], color=gold, linewidth=5, solid_capstyle="round", zorder=5)
+    ax.text(middle, at_shot - 2.6, f"{at_shot:.0f}", ha="center", va="center", color=gold, fontsize=13, weight="bold", path_effects=outline, zorder=6)
 
-# Empty bars, only for the legend.
-ax.barh(0, 0, color=green, label="Completed")
-ax.barh(0, 0, color=green, alpha=0.4, label="Not completed")
-ax.legend(loc="upper center", ncols=2, bbox_to_anchor=(0.45, 0.01), frameon=False, fontsize=9)
-ax.set_xlim(0, ranking["crosses_against_per90"].max() * 1.14)
-ax.set_ylim(23.6, -0.8)
-ax.set_xticks([])
-ax.set_yticks([])
-ax.set_title("Open-play crosses conceded per 90", pad=16)
-fig.subplots_adjust(left=0.14, right=0.98, top=0.89, bottom=0.07)
-fig.savefig(chart_folder + "9b_crosses_ranking.jpg", pil_kwargs=picture_quality)
+    timing = "no earlier frame"
+    if pd.notna(before):          # notna = there is a value
+        timing = f"from {goal['seconds']:.0f} s before"
+        ax.plot([middle - 5, middle + 5], [before, before], color="white", linewidth=5, solid_capstyle="round", zorder=5)
+        ax.text(middle, before + 2.8, f"{before:.0f}", ha="center", va="center", color="white", fontsize=13, weight="bold", path_effects=outline, zorder=6)
+        ax.annotate("", xy=(middle, at_shot + 0.8), xytext=(middle, before - 0.8), arrowprops={"arrowstyle": "-|>", "color": "white", "linewidth": 1.8, "alpha": 0.8}, zorder=4)
+    ax.text(middle, 67.4, f"{goal['team']} {goal['minute']}'", ha="center", fontsize=8, weight="bold")
+    ax.text(middle, 65, timing, ha="center", fontsize=7.5)
 
-
-# ---------- Page 10: corners and free kicks ----------
-
-# First picture: xG created, rankings of the 24 teams, most at the top.
-# Corners on the left, free kicks on the right. Throw-ins are not in this chart.
-chart_columns = ["corner_xg_per90", "free_kick_xg_per90"]
-restart_names = ["Corner", "Free kick"]
-
-fig, axs = plt.subplots(nrows=1, ncols=2, figsize=(7.5, 4.6))
-for panel in range(2):
-    ax = axs[panel]
-    column = chart_columns[panel]
-    ranking = teams.sort_values(column, ascending=False).reset_index(drop=True)
-    average = ranking[column].mean()
-    largest = ranking[column].max()
-
-    ax.axvline(average, color=line_grey, linestyle="--", linewidth=1, zorder=1)
-    for row in range(24):
-        team = ranking.loc[row]
-        ax.barh(row, team[column], color=team["colour"], height=0.75, zorder=2)
-        ax.text(team[column] + largest * 0.02, row, f"{team[column]:.2f}", va="center", fontsize=7.5, weight=team["weight"], zorder=4, bbox=value_box)
-        ax.text(-largest * 0.02, row, team["team"], ha="right", va="center", fontsize=8, weight=team["weight"])
-    rank = ranking[ranking["team"] == "England"].index[0] + 1          # rows start at 0, ranks at 1
-    ax.text(average, -1.0, f"average {average:.2f}", ha="center", fontsize=8)
-    ax.set_ylim(23.6, -0.8)
-    ax.set_xlim(0, largest * 1.15)
-    ax.set_xticks([])
-    ax.set_yticks([])
-    ax.set_title(f"{restart_names[panel]} xG created  (rank {rank} of 24)", fontsize=10, pad=16)
-
-fig.suptitle("xG created from corners and free kicks, per 90", fontsize=13, weight="bold", y=0.98)
-fig.subplots_adjust(left=0.14, right=0.98, top=0.86, bottom=0.03, wspace=0.42)
-fig.savefig(chart_folder + "10a_set_piece_xg_created.jpg", pil_kwargs=picture_quality)
-
-# Second picture: where England's corners and free kicks land. Every ball mirrored to come from the left.
-# X = led to a shot, dot = did not.
-landing_pitch = VerticalPitch(**pitch_look, half=True, pad_top=2, pad_bottom=-30, pad_left=-3, pad_right=-3)
-landing_types = ["Corner", "Free Kick"]
-landing_titles = ["Corners", "Free kicks into the box"]
-
-fig, axs = plt.subplots(nrows=1, ncols=2, figsize=(7.5, 2.75))
-for panel in range(2):
-    ax = axs[panel]
-    table = set_plays[set_plays["pass_type"] == landing_types[panel]]
-    led = table[table["led_to_shot"]]
-    other = table[table["led_to_shot"] == False]
-    landing_pitch.draw(ax=ax)
-    landing_pitch.scatter(other["end_x"], other["mirrored_y"], s=38, color="white", alpha=0.6, edgecolors=green, linewidth=0.5, ax=ax, zorder=3, label="No shot")
-    landing_pitch.scatter(led["end_x"], led["mirrored_y"], s=75, color=gold, marker="x", linewidth=2.8, ax=ax, zorder=4, label="Led to a shot")
-    ax.set_title(f"{landing_titles[panel]}  ({len(led)} of {len(table)} led to a shot)", fontsize=10)
-
-handles, labels = axs[0].get_legend_handles_labels()
-fig.legend(handles, labels, loc="lower center", ncols=2, frameon=False, fontsize=10)
-fig.suptitle("Corners and free kicks landing locations", fontsize=13, weight="bold", y=0.97)
-fig.subplots_adjust(left=0.01, right=0.99, top=0.8, bottom=0.12, wspace=0.03)
-fig.savefig(chart_folder + "10b_landing_spots.jpg", pil_kwargs=picture_quality)
+# Empty lines, only for the legend. The white one gets a grey edge.
+ax.plot([], [], color="white", linewidth=5, label="Before the goal", path_effects=[effects.withStroke(linewidth=7, foreground=line_grey)])
+ax.plot([], [], color=gold, linewidth=5, label="At the shot")
+ax.legend(loc="upper center", ncols=2, bbox_to_anchor=(0.5, 0), frameon=False, fontsize=10)
+fig.suptitle("England's back line before the 6 goals conceded  (yards from goal, 360 data)", fontsize=12, weight="bold", y=0.98)
+fig.subplots_adjust(left=0.02, right=0.98, top=0.86, bottom=0.075)
+fig.savefig(chart_folder + "10b_goals_conceded.jpg", pil_kwargs=picture_quality)
 
 
 print("Saved the charts in outputs/report_charts")
