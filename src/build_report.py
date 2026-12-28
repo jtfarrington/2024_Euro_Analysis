@@ -83,7 +83,7 @@ pages = [
     ["7a_block_height.jpg", "7b_block_regains.jpg"],
     ["8a_ppda.jpg", "8b_pressures.jpg"],
     ["9a_entries_conceded.jpg", "9b_box_receptions_conceded.jpg"],
-    ["10a_crosses.jpg", "10b_goals_conceded.jpg"],
+    ["10a_crosses.jpg", "10b_shots_conceded.jpg"],
 ]
 channels = ["Left wing", "Left half-space", "Centre", "Right half-space", "Right wing"]
 

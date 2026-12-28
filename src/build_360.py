@@ -1,7 +1,6 @@
-# Step 4: work out the numbers that use the 360 data: block height, line-breaking passes
-# and the back line before the goals England conceded.
+# Step 4: work out the numbers that use the 360 data: block height and line-breaking passes.
 # 360 data = where the players in camera view stood at the moment of an event.
-# Saves data/tables/: blocks, block_regains, line_breaking, goals_conceded and facts_360 (the single numbers, by name).
+# Saves data/tables/: blocks, block_regains, line_breaking and facts_360 (the single numbers, by name).
 #
 # Low, mid and high block are not in the StatsBomb data. Definition used here:
 #     back line = average distance to the own goal of the 4 deepest outfield players in view
@@ -169,41 +168,10 @@ facts["lines_player_completed"] = top_player["sum"]
 facts["lines_player_share"] = f"{top_player['sum'] / top_player['size'] * 100:.0f}"
 
 
-# ---------- Back line before the goals conceded (page 10) ----------
-
-goals = events[events["is_goal"] & (events["opponent"] == "England")]
-opponent_passes = events[(events["type"] == "Pass") & (events["opponent"] == "England")].copy()
-opponent_passes["line_height"] = opponent_passes["id"].map(line_heights)
-opponent_passes["defenders_seen"] = opponent_passes["id"].map(defenders_seen)
-
-goal_rows = []
-for number in range(len(goals)):
-    goal = goals.iloc[number]
-
-    # The opponent's passes 6 to 14 seconds before the goal, with 9 or 10 of England's outfield players in view.
-    before = opponent_passes[(opponent_passes["match_id"] == goal["match_id"]) & (opponent_passes["period"] == goal["period"])].copy()
-    before["seconds"] = goal["clock"] - before["clock"]
-    before = before[before["seconds"].between(6, 14) & (before["defenders_seen"] >= 9)]
-
-    # The pass closest to 10 seconds before the goal. Stays empty if there is none.
-    row = {"team": goal["team"], "minute": goal["minute"] + 1, "at_shot": line_heights[goal["id"]], "seen_at_shot": defenders_seen[goal["id"]]}
-    name = f"goal_{goal['team'].lower()}_{row['minute']}"          # such as goal_spain_86
-    if len(before) > 0:
-        closest = before.loc[(before["seconds"] - 10).abs().idxmin()]
-        row["seconds"] = closest["seconds"]
-        row["before"] = closest["line_height"]
-        facts[name + "_before"] = f"{row['before']:.0f}"
-    goal_rows.append(row)
-    facts[name + "_at_shot"] = f"{row['at_shot']:.0f}"
-    facts[name + "_seen_at_shot"] = row["seen_at_shot"]
-goals_conceded = pd.DataFrame(goal_rows)
-
-
 # ---------- Save ----------
 
 blocks.to_parquet("data/tables/blocks.parquet", index=False)
 block_regains.to_parquet("data/tables/block_regains.parquet", index=False)
-goals_conceded.to_parquet("data/tables/goals_conceded.parquet", index=False)
 line_breaking.to_parquet("data/tables/line_breaking.parquet", index=False)
 
 facts_table = pd.DataFrame(facts.items(), columns=["name", "value"]).astype(str)

@@ -306,6 +306,13 @@ for column in summary.columns:
     facts["sum_" + column + "_average"] = f"{per_90.mean():.{rate_decimals}f}"
 
 
+# Shots and goals conceded from inside the box (page 10).
+shots_against = all_shots[all_shots["opponent"] == "England"]
+box_shots = shots_against[(shots_against["x"] >= 102) & shots_against["y"].between(18, 62)]
+facts["box_shots_against"] = len(box_shots)
+facts["box_goals_against"] = box_shots["is_goal"].sum()
+
+
 # ---------- Save ----------
 
 # Entries and receptions: only the ones by and against England.

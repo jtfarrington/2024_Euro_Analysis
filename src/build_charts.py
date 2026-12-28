@@ -66,7 +66,6 @@ crosses = pd.read_parquet("data/tables/crosses.parquet")
 blocks = pd.read_parquet("data/tables/blocks.parquet")
 block_regains = pd.read_parquet("data/tables/block_regains.parquet")
 line_breaking = pd.read_parquet("data/tables/line_breaking.parquet")
-goals_conceded = pd.read_parquet("data/tables/goals_conceded.parquet")
 
 # One table for all rankings, with the colour and letter weight of each team. England stands out.
 teams = teams.merge(line_breaking, on=["team", "minutes"])
@@ -449,7 +448,7 @@ fig.tight_layout()
 fig.savefig(chart_folder + "8b_pressures.jpg", pil_kwargs=picture_quality)
 
 
-# ---------- Page 10: crosses and goals conceded ----------
+# ---------- Page 10: crosses, shots and goals conceded ----------
 
 cross_pitch = VerticalPitch(**pitch_look, half=True, pad_top=3, pad_bottom=-19)
 
@@ -470,40 +469,23 @@ ax.set_title(f"Crosses against England: start and end  ({len(crosses)} in open p
 fig.tight_layout()
 fig.savefig(chart_folder + "10a_crosses.jpg", pil_kwargs=picture_quality)
 
-# Back line before each goal conceded, from build_360.py. One strip of the pitch per goal, England's goal at the bottom.
-# White = shortly before the goal, gold = at the shot. Dashed lines = limits between low, mid and high block.
-goal_pitch = VerticalPitch(**pitch_look, line_zorder=1, line_alpha=0.3, pad_top=-56, pad_bottom=0, pad_left=0, pad_right=0)
-fig, ax = plt.subplots(figsize=(7.5, 5.3))
-goal_pitch.draw(ax=ax)
-for limit in [36, 45]:
-    ax.plot([0, 80], [limit, limit], color="white", linestyle="--", linewidth=1, alpha=0.7, zorder=2)
-for number in range(3):
-    ax.text(0.8, [33, 40.5, 57][number], block_names[number], color="white", fontsize=9, weight="bold", va="center", alpha=0.85, zorder=6, path_effects=outline)
+# Shots against England, one dot where the shot is taken. Red = goal, filled blue = saved, hollow blue = not on target.
+# Same part of the pitch as the crosses. One shot from near the halfway line falls outside it.
+shots_against = events[(events["type"] == "Shot") & (events["opponent"] == "England")]
+goals = shots_against[shots_against["shot_outcome"] == "Goal"]
+saved = shots_against[shots_against["shot_outcome"].isin(["Saved", "Saved to Post"])]
+off_target = shots_against[shots_against["shot_outcome"].isin(["Off T", "Wayward", "Post", "Blocked", "Saved Off Target"])]
 
-for number in range(len(goals_conceded)):
-    goal = goals_conceded.loc[number]
-    middle = 80 / 6 * (number + 0.5)          # middle of the strip
-    before = goal["before"]
-    at_shot = goal["at_shot"]
-    ax.plot([middle - 5, middle + 5], [at_shot, at_shot], color=gold, linewidth=5, solid_capstyle="round", zorder=5)
-    ax.text(middle, at_shot - 2.6, f"{at_shot:.0f}", ha="center", va="center", color=gold, fontsize=13, weight="bold", path_effects=outline, zorder=6)
+fig, ax = plt.subplots(figsize=(7.5, 4.6))
+cross_pitch.draw(ax=ax)
+cross_pitch.scatter(off_target["x"], off_target["y"], s=42, facecolors="none", edgecolors=light_blue, linewidth=1.4, ax=ax, zorder=3, label=f"Off target or blocked ({len(off_target)})")
+cross_pitch.scatter(saved["x"], saved["y"], s=48, color=light_blue, edgecolors="white", linewidth=0.7, ax=ax, zorder=4, label=f"Saved ({len(saved)})")
+cross_pitch.scatter(goals["x"], goals["y"], s=95, color=light_red, edgecolors="white", linewidth=1, ax=ax, zorder=5, label=f"Goal ({len(goals)})")
 
-    timing = "no earlier frame"
-    if pd.notna(before):          # notna = there is a value
-        timing = f"from {goal['seconds']:.0f} s before"
-        ax.plot([middle - 5, middle + 5], [before, before], color="white", linewidth=5, solid_capstyle="round", zorder=5)
-        ax.text(middle, before + 2.8, f"{before:.0f}", ha="center", va="center", color="white", fontsize=13, weight="bold", path_effects=outline, zorder=6)
-        ax.annotate("", xy=(middle, at_shot + 0.8), xytext=(middle, before - 0.8), arrowprops={"arrowstyle": "-|>", "color": "white", "linewidth": 1.8, "alpha": 0.8}, zorder=4)
-    ax.text(middle, 67.4, f"{goal['team']} {goal['minute']}'", ha="center", fontsize=8, weight="bold")
-    ax.text(middle, 65, timing, ha="center", fontsize=7.5)
-
-# Empty lines, only for the legend. The white one gets a grey edge.
-ax.plot([], [], color="white", linewidth=5, label="Before the goal", path_effects=[effects.withStroke(linewidth=7, foreground=line_grey)])
-ax.plot([], [], color=gold, linewidth=5, label="At the shot")
-ax.legend(loc="upper center", ncols=2, bbox_to_anchor=(0.5, 0), frameon=False, fontsize=10)
-fig.suptitle("England's back line before the 6 goals conceded  (yards from goal, 360 data)", fontsize=12, weight="bold", y=0.98)
-fig.subplots_adjust(left=0.02, right=0.98, top=0.86, bottom=0.075)
-fig.savefig(chart_folder + "10b_goals_conceded.jpg", pil_kwargs=picture_quality)
+ax.legend(loc="upper center", ncols=3, bbox_to_anchor=(0.5, 0.01), frameon=False, fontsize=9, columnspacing=1.2, handletextpad=0.2)
+ax.set_title(f"Shots and goals conceded by England  ({len(shots_against)} shots, {len(goals)} goals)")
+fig.tight_layout()
+fig.savefig(chart_folder + "10b_shots_conceded.jpg", pil_kwargs=picture_quality)
 
 
 print("Saved the charts in outputs/report_charts")

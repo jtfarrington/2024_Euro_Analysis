@@ -37,7 +37,7 @@ The download takes about a minute, the rest under a minute.
 | `get_data.py` | Downloads all 51 matches |
 | `clean_data.py` | Removes shootouts, splits locations into x and y, adds the opponent and the scoreline |
 | `build_numbers.py` | Counts the events into the numbers of the report, such as passes per possession |
-| `build_360.py` | The same for the 360 data: block height, line-breaking passes and the back line before goals conceded |
+| `build_360.py` | The same for the 360 data: block height and line-breaking passes |
 | `build_charts.py` | Draws the charts |
 | `build_report.py` | Puts the charts and tables in the Word document |
 
